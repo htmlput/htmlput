@@ -1,6 +1,6 @@
 ---
 name: htmlput
-description: Publish single-file HTML pages and zip sites to htmlput.com and manage them, or add server-side per-page data (Page KV) for polls, guestbooks and forms, including optional Page Accounts authorize for private per-user rows. Use when the user wants to host a web page, share an HTML file through a public link, update or delete a hosted page, or give a static page a shared data backend without writing one.
+description: Publish single-file HTML pages and zip sites to htmlput.com, manage and download them, or add server-side per-page data (Page KV) for polls, guestbooks and forms, including optional Page Accounts authorize for private per-user rows. Use when the user wants to host a web page, share an HTML file through a public link, update or delete a hosted page, or give a static page a shared data backend without writing one.
 ---
 
 # htmlput
@@ -32,6 +32,7 @@ hp.py pages read PAGE_ID
 hp.py pages paste --title TITLE --file index.html [--access public|password|claim --password SECRET]
 hp.py pages update PAGE_ID --title TITLE --file index.html [--access public|password|claim --password SECRET]  # Plus+
 hp.py pages delete PAGE_ID                                                            # Plus+
+hp.py pages download PAGE_ID [--out PATH] [--force]                                   # own page or site → file
 hp.py pages claim-credits                                                             # how many cl_… codes left
 hp.py pages claim-codes PAGE_ID [--count N] [--batch LABEL] [--channel LABEL]         # mint codes (page must be claim)
 ```
@@ -42,6 +43,48 @@ After `paste`/`update` with `--access claim`, mint codes with `claim-codes` (or 
 
 `paste` returns JSON containing `data.shareUrl` and `data.pageId`.
 Always open `shareUrl` and confirm it renders before telling the user it is live.
+
+### Before you publish: pick the access type
+
+Ask the user, or use the default below when the content is harmless:
+
+| Access | Use when | Notes |
+|--------|----------|-------|
+| `public` (default) | Anything fine to show to whoever has the link: reports, comparisons, demos | The link is random and the page is not added to the owner's public profile, but anyone who has the link can open it. |
+| `password` | Half-private pages: a to-do list, a draft for one client | Needs `--password` (API field `accessPassword`). Share the password separately from the link. |
+| `claim` | One-person-per-code access: a course page, a limited giveaway | Visitors redeem a `cl_…` code. Mint codes with `claim-codes`; check `claim-credits` first and do not mint codes you do not need. |
+
+Hosted pages are served with `X-Robots-Tag: noindex, nofollow`, so search engines
+skip them unless the owner lists the page on their public profile. noindex is not
+access control: never put secrets, keys or tokens in a page, and use `password` or
+`claim` for anything that must stay private.
+
+The JSON body field for the HTML is `htmlContent` (not `content`), and the title field is `title`.
+
+### Page lifecycle
+
+1. **Create**: `pages paste` (single HTML) or `bundle upload` (zip). Keep `data.pageId` and `data.shareUrl`.
+2. **Change**: update the existing page, do not create a new one. `pages update` (Plus+, pasted pages) and
+   `bundle reupload` (Pro+, uploaded sites) keep the same `fileKey` and share link, so links already sent keep working.
+3. **Verify**: open `shareUrl` and check it returns 200 and shows the right title before telling the user.
+4. **Remove**: `pages delete` (Plus+) cannot be undone. Confirm with the user first.
+
+A page that fails content review is still created but has `is_violation: true` in the
+response and will not open for visitors. Tell the user instead of sending the link.
+
+### Read a page or site back (download)
+
+```
+hp.py pages download PAGE_ID --out ./backup/     # .html for a pasted page, .zip for an uploaded site
+```
+
+Works on every plan, only for your own pages, and whatever the page's access type
+is. `pages read` returns the HTML of a pasted page; an uploaded site has no single
+HTML document, so `pages read` returns `404 HOST_CONTENT_NOT_FOUND`. Use `download` for sites.
+
+Round trip for a site: `pages download` → unzip → edit → zip again → `bundle reupload PAGE_ID`.
+Browsers may keep cached copies of static assets; if a change does not show up, reference the
+changed files with a version query (`app.js?v=2`).
 
 ### Zip sites (bundles)
 
@@ -212,6 +255,45 @@ Example stub: [examples/authorize-mine-snippet.html](examples/authorize-mine-sni
 
 Raw HTTP routes, bodies, and the required `User-Agent` are in [reference.md](reference.md).
 
+## Page quality checklist
+
+Visitors open share links on phones first. Before publishing a page you generated:
+
+- Include `<meta name="viewport" content="width=device-width, initial-scale=1">`.
+- Make wide tables scroll horizontally (`overflow-x: auto` on a wrapper) instead of overflowing the screen.
+- Keep top navigation short enough to fit a 360px-wide screen without wrapping off the edge.
+- For documents people print, add `@media print` styles (and `@page` margins) and hide buttons and navigation when printing.
+- Prefer one self-contained HTML file for a pasted page: inline CSS, no private image URLs that need a login.
+- Keep a pasted page under the plan's per-file limit (`HOST_PASTE_TOO_LARGE` tells you the limit); move bigger pages to a zip site.
+
+## Errors and limits
+
+Every error body is JSON with a machine-readable `code`; branch on `code`, not on the message.
+
+| HTTP | `code` | Meaning and fix |
+|------|--------|-----------------|
+| 400 | `HOST_MISSING_FIELDS` | A required field is missing. Pages need `title` and `htmlContent`; zip uploads need the multipart `file` part. |
+| 400 | `HOST_PASSWORD_REQUIRED` | `accessType` is `password` but `accessPassword` is missing. |
+| 400 | `HOST_INVALID_ACCESS_TYPE` | `accessType` must be `public`, `password` or `claim`. |
+| 400 | `HOST_INVALID_PAGE_ID` | `PAGE_ID` must be the numeric `data.pageId`, never the `fileKey` from the share URL. |
+| 400 | `HOST_PASTE_TOO_LARGE` | The HTML is over the plan's per-file cap (`limit` is in the body). Shorten it or use a zip site. |
+| 400 | `HOST_QUOTA_EXCEEDED` | Storage is full (`used` and `limit` in the body). Delete pages you no longer need or upgrade. |
+| 400 | `HOST_BUNDLE_NOT_EDITABLE` | Wrong update command for this page: `pages update` only works on pasted pages, `bundle reupload` only on uploaded zip sites. Use the one that matches the page. |
+| 400 | `HOST_BUNDLE_NO_HTML` and other `HOST_BUNDLE_*` | The zip failed checks: put `index.html` at the root, stay within the file count and size limits. |
+| 400 | `KV_KEY_INVALID`, `KV_VALUE_TOO_LARGE`, `KV_VALUE_INVALID` | Key over 256 characters, or the JSON value is over the plan's value cap. |
+| 401 | `API_KEY_INVALID` | The key is missing, mistyped or revoked. Create a new one at https://www.htmlput.com/account. |
+| 402 | `KV_LIMIT` | The account's lifetime key quota is used up. Deleting rows does not free it. |
+| 403 | `API_PLAN_REQUIRED` | The plan is too low for this action; `requiredPlan` says which one. |
+| 403 | `HOST_USER_BANNED` | The account is disabled. |
+| 404 | `HOST_PAGE_NOT_FOUND` | No such page on this account, or it was deleted. |
+| 404 | `HOST_CONTENT_NOT_FOUND` | `pages read` on an uploaded site. Use `pages download`. |
+| 409 | `KV_USER_LIMIT`, `KV_NICK_TAKEN` | Per-user entry limit reached, or the nickname is already claimed. |
+| 429 | `API_RATE_LIMITED` | About 30 requests a minute per account. Wait `Retry-After` seconds. |
+
+Oversize and storage errors are `400`, not `413`. For paging: `pages list --page N`
+(`pageSize` up to 100) and stop when a page returns fewer than `pageSize` items;
+`kv list` follows `nextCursor` until it is `null`.
+
 ## Quirks
 
 - `writeToken` is returned only on the first `kv enable` and on `rotate-token`.
@@ -229,7 +311,7 @@ Raw HTTP routes, bodies, and the required `User-Agent` are in [reference.md](ref
   Anonymous private rows (write-token) have `owner_user_id = null`.
 - Field `guestVisible: false` only hides keys on `/kv/public` for **public**
   rows; it is not the same as row `visibility: "private"`.
-- Plan limits: paste/list/read on Free; edit/delete need Plus; zip bundles need
+- Plan limits: paste/list/read/download on Free; edit/delete need Plus; zip bundles need
   Pro. A 403 `API_PLAN_REQUIRED` means the account's plan is too low.
 - There is no API signup: new users register at https://www.htmlput.com first.
 
