@@ -9,6 +9,7 @@ Usage:
     hp.py pages paste --title TITLE --file index.html [--access public|password|claim --password SECRET]
     hp.py pages update PAGE_ID --title TITLE --file index.html [--access public|password|claim --password SECRET]  # Plus+
     hp.py pages delete PAGE_ID                                                            # Plus+
+    hp.py pages download PAGE_ID [--out PATH] [--force]                                   # own page or site → file
     hp.py pages claim-credits
     hp.py pages claim-codes PAGE_ID [--count N] [--batch LABEL] [--channel LABEL]
     hp.py bundle upload --title TITLE --zip site.zip [--access public|password|claim --password SECRET]  # Pro+
@@ -70,6 +71,22 @@ def request(method, path, payload=None, files=None, token=None):
         raise SystemExit(f"HTTP {e.code}: {body[:800]}")
 
 
+def request_raw(method, path):
+    """Like request() but returns (bytes, headers) for non-JSON responses."""
+    req = urllib.request.Request(BASE + path, method=method)
+    req.add_header("User-Agent", UA)
+    req.add_header("Authorization", "Bearer " + api_key())
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return resp.read(), resp.headers
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", errors="replace")
+        except Exception:
+            body = ""
+        raise SystemExit(f"HTTP {e.code}: {body[:800]}")
+
+
 def encode_multipart(files):
     import uuid
     boundary = uuid.uuid4().hex
@@ -115,6 +132,36 @@ def cmd_pages_paste(a):
         html = f.read()
     out = request("POST", "/api/v1/hosting/pages", page_body(a, html))
     print(json.dumps(out, indent=2, ensure_ascii=False))
+
+
+def _attachment_name(headers, page_id):
+    import re
+    disp = headers.get("Content-Disposition", "") or ""
+    m = re.search(r'filename="?([^";]+)"?', disp)
+    name = os.path.basename(m.group(1)) if m else ""
+    if not name:
+        ext = "zip" if "zip" in (headers.get("Content-Type") or "") else "html"
+        name = f"page-{page_id}.{ext}"
+    return name
+
+
+def cmd_pages_download(a):
+    """Download your own page (HTML) or uploaded site (ZIP). Works on every plan."""
+    data, headers = request_raw("GET", f"/api/v1/hosting/pages/{a.page_id}/download")
+    name = _attachment_name(headers, a.page_id)
+    if a.out and not os.path.isdir(a.out):
+        target = a.out
+    else:
+        target = os.path.join(a.out or ".", name)
+    if os.path.exists(target) and not a.force:
+        raise SystemExit(f"{target} already exists; pass --force to overwrite or choose --out.")
+    with open(target, "wb") as f:
+        f.write(data)
+    print(json.dumps({
+        "saved": os.path.abspath(target),
+        "bytes": len(data),
+        "contentType": headers.get("Content-Type"),
+    }, indent=2, ensure_ascii=False))
 
 
 def cmd_pages_delete(a):
@@ -254,6 +301,14 @@ def main():
     d = psub.add_parser("delete")
     d.add_argument("page_id")
     d.set_defaults(fn=cmd_pages_delete)
+    dl = psub.add_parser(
+        "download",
+        help="Download your own page (.html) or uploaded site (.zip) to a file",
+    )
+    dl.add_argument("page_id")
+    dl.add_argument("--out", default=None, help="File path or directory (default: current directory)")
+    dl.add_argument("--force", action="store_true", help="Overwrite an existing file")
+    dl.set_defaults(fn=cmd_pages_download)
     u = psub.add_parser("update")
     u.add_argument("page_id")
     u.add_argument("--title", required=True)

@@ -29,6 +29,9 @@ python3 scripts/hp.py pages paste --title "My page" --file index.html
 # update it later (same link)
 python3 scripts/hp.py pages update <pageId> --title "My page" --file index.html
 
+# read your own page or uploaded site back as a file (.html or .zip)
+python3 scripts/hp.py pages download <pageId> --out ./backup/
+
 # give the page a data backend (polls, guestbooks, forms…)
 python3 scripts/hp.py kv enable <fileKey> --require-review
 # → save the writeToken it prints, embed it in your page's frontend (see SKILL.md)
