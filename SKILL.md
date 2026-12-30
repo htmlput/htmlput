@@ -1,6 +1,6 @@
 ---
 name: htmlput
-description: Publish single-file HTML pages and zip sites to htmlput.com, manage and download them, or add server-side per-page data (Page KV) for polls, guestbooks and forms, including optional Page Accounts authorize for private per-user rows. Use when the user wants to host a web page, share an HTML file through a public link, update or delete a hosted page, or give a static page a shared data backend without writing one.
+description: Publish single-file HTML pages and zip sites to htmlput.com, manage and download them, list works on the owner's public page /u/slug with an Ultra API key, or add server-side per-page data (Page KV) for polls, guestbooks and forms, including optional Page Accounts authorize for private per-user rows. Use when the user wants to host a web page, share an HTML file through a public link, update or delete a hosted page, put a work on their public page, or give a static page a shared data backend without writing one.
 ---
 
 # htmlput
@@ -36,6 +36,20 @@ hp.py pages download PAGE_ID [--out PATH] [--force]                             
 hp.py pages claim-credits                                                             # how many cl_… codes left
 hp.py pages claim-codes PAGE_ID [--count N] [--batch LABEL] [--channel LABEL]         # mint codes (page must be claim)
 ```
+
+### Public page (`/u/{slug}`)
+
+Ultra API key only. The website is unchanged: any plan can still manage the public page while signed in.
+
+1. `POST /api/v1/me/public-profile/slug` with `{ "slug": "your-name" }` if the account has no `/u/` address yet.
+2. Host the page as usual. A share link is not listed on the public page by itself.
+3. List the work: `PUT /api/v1/hosting/pages/{id}/public-profile` with `{ "onPublicProfile": true }`. Optional `profileCategoryId` and `tagNames`.
+4. The public URL is `https://www.htmlput.com/u/{slug}`. Visitors read it with `GET /api/v1/public/profiles/{slug}` and no key.
+
+Creating or updating a page can also send `onPublicProfile`. On a lower plan the page is still saved, the current public-page listing stays as it was, and the response includes `publicProfileListing.requiredPlan: "ultra"` when the request asked to list the work. Zip upload can use the same listing fields; uploading the site still needs Pro, and listing it still needs Ultra. Profile appeals stay on the website.
+
+`hp.py` has no public-page command yet. Use the HTTP routes in [reference.md](reference.md).
+
 
 `--access` is `public` (default), `password`, or `claim`. `password` requires `--password`. `claim` is one-code-per-person access (visitors redeem `cl_…` on `/p/…`); no password.
 
@@ -283,7 +297,7 @@ Every error body is JSON with a machine-readable `code`; branch on `code`, not o
 | 400 | `KV_KEY_INVALID`, `KV_VALUE_TOO_LARGE`, `KV_VALUE_INVALID` | Key over 256 characters, or the JSON value is over the plan's value cap. |
 | 401 | `API_KEY_INVALID` | The key is missing, mistyped or revoked. Create a new one at https://www.htmlput.com/account. |
 | 402 | `KV_LIMIT` | The account's lifetime key quota is used up. Deleting rows does not free it. |
-| 403 | `API_PLAN_REQUIRED` | The plan is too low for this action; `requiredPlan` says which one. |
+| 403 | `API_PLAN_REQUIRED` | The plan is too low for this action; `requiredPlan` says which one (`plus`, `pro`, or `ultra`). Public-page owner APIs need `ultra`. |
 | 403 | `HOST_USER_BANNED` | The account is disabled. |
 | 404 | `HOST_PAGE_NOT_FOUND` | No such page on this account, or it was deleted. |
 | 404 | `HOST_CONTENT_NOT_FOUND` | `pages read` on an uploaded site. Use `pages download`. |
@@ -312,7 +326,9 @@ Oversize and storage errors are `400`, not `413`. For paging: `pages list --page
 - Field `guestVisible: false` only hides keys on `/kv/public` for **public**
   rows; it is not the same as row `visibility: "private"`.
 - Plan limits: paste/list/read/download on Free; edit/delete need Plus; zip bundles need
-  Pro. A 403 `API_PLAN_REQUIRED` means the account's plan is too low.
+  Pro. Managing the public page and listing works on it need Ultra, and only for an API key.
+  The website is not limited by that Ultra rule. A 403 `API_PLAN_REQUIRED` means the
+  account's plan is too low.
 - There is no API signup: new users register at https://www.htmlput.com first.
 
 ## Live examples

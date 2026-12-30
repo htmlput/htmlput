@@ -4,6 +4,8 @@ An agent skill for [htmlput.com](https://www.htmlput.com) — free static hostin
 single-file HTML pages and zip sites, plus per-page key-value data (Page KV) that
 gives static pages a shared backend with no server code. Optional Page Accounts
 (authorize + private rows) is documented in [SKILL.md](SKILL.md) and OpenAPI.
+An Ultra API key can also manage the public page `/u/{slug}` and list works on it.
+The website is not limited by that Ultra rule.
 
 ## Install
 

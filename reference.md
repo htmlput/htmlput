@@ -10,14 +10,29 @@ Python/Java user agents.
 |---|---|---|
 | GET | /api/v1/hosting/pages | list, newest first: `page` (from 1), `pageSize` (1–100, default 20), optional `kind` (`html`\|`bundle`), `title`. `totalCount` only when `page` is 1; stop when a response has fewer than `pageSize` items |
 | GET | /api/v1/hosting/pages/{id} | read |
-| POST | /api/v1/hosting/pages | `{title, htmlContent, accessType, accessPassword?}` |
-| PUT | /api/v1/hosting/pages/{id} | same body as create |
+| POST | /api/v1/hosting/pages | `{title, htmlContent, accessType, accessPassword?}`. Optional `onPublicProfile`, `profileCategoryId`, `tagNames` list the work on `/u/{slug}` and need an Ultra API key. A lower plan still creates the page and returns `publicProfileListing` |
+| PUT | /api/v1/hosting/pages/{id} | same body as create. Listing fields follow the same Ultra rule; a lower plan leaves the current public-page listing unchanged |
 | DELETE | /api/v1/hosting/pages/{id} | |
 | GET | /api/v1/hosting/pages/{id}/download | `downloadSite`: own page as attachment. Uploaded site → `application/zip`; pasted page → `text/html`. Every plan; owner key only; access type does not matter. `404 HOST_CONTENT_NOT_FOUND` if the files are gone |
-| POST | /api/v1/hosting/pages/bundle | multipart, `mode=zip`, file part named `file`; optional `accessPassword` |
-| PUT | /api/v1/hosting/pages/{id}/bundle | multipart, same as above |
+| POST | /api/v1/hosting/pages/bundle | multipart, `mode=zip`, file part named `file`; optional `accessPassword`. Optional `onPublicProfile`, `profileCategoryId`, `tagNames` list the site on `/u/{slug}` and need an Ultra API key. Pro can still upload; a lower listing plan returns `publicProfileListing` |
+| PUT | /api/v1/hosting/pages/{id}/bundle | multipart, same as above. Re-upload does not change public-page listing; use `PUT …/public-profile` |
 | GET | /api/v1/hosting/claim-codes/credits | `{ data.canCreate, … }` — how many `cl_…` codes you can still mint |
 | POST | /api/v1/hosting/pages/{id}/claim-codes | `{ count?, batch?, channel? }` → `{ data.codes:[{ code: "cl_…" }] }` (page must be `accessType: claim`; plaintext only here) |
+| GET/PATCH | /api/v1/me/public-profile | Ultra API key. Read or update display name, bio, and profile fields. Website sessions are not plan-gated |
+| GET | /api/v1/me/public-profile/slug-availability | Ultra API key. `?slug=` |
+| POST | /api/v1/me/public-profile/slug | Ultra API key. Set the `/u/{slug}` address |
+| GET/POST | /api/v1/me/public-profile/social-links | Ultra API key |
+| DELETE | /api/v1/me/public-profile/social-links/{id} | Ultra API key |
+| POST | /api/v1/me/public-profile/avatar | Ultra API key. multipart `file` |
+| POST/DELETE | /api/v1/me/public-profile/cover | Ultra API key |
+| GET/POST | /api/v1/me/public-profile/categories | Ultra API key |
+| PATCH/DELETE | /api/v1/me/public-profile/categories/{id} | Ultra API key |
+| GET/POST | /api/v1/me/public-profile/tags | Ultra API key |
+| PATCH/DELETE | /api/v1/me/public-profile/tags/{id} | Ultra API key |
+| PUT | /api/v1/hosting/pages/{id}/public-profile | Ultra API key. List or unlist a work on `/u/{slug}`: `{ onPublicProfile, profileCategoryId?, tagNames? }`. The public page is `https://www.htmlput.com/u/{slug}` |
+| POST/DELETE | /api/v1/hosting/pages/{id}/profile-cover | Ultra API key. Cover image for a listed work |
+| GET | /api/v1/public/profiles/{slug} | Public read of `/u/{slug}`. No API key |
+| POST | /api/v1/public/profiles/{slug}/view | Public view count. No API key |
 | PUT | /api/v1/pages/{fileKey}/kv/settings | `{"enabled":true}` → returns `writeToken`; review: `{"enabled":true,"schema":{"requireReview":true,"fields":[{…, guestVisible}]}}`; authorize: `"login":{"enabled":true}` inside `schema`. Field `guestVisible` controls `/kv/public` projection on **public** rows |
 | GET | /api/v1/pages/{fileKey}/kv | owner list; query `cursor`, `limit` (max 100). Includes **private rows with full values**; `privateRowCount` |
 | GET | /api/v1/pages/{fileKey}/kv/public | visitor read, approved **public** rows only; `limit` (1–100, default 100) + `cursor` / `nextCursor`; values projected to `guestVisible` fields (full object if no field schema) |
